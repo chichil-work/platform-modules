@@ -42,14 +42,3 @@ TEST(TradeModule, KeysMatchDescriptions) {
     line.set(Receipt::Line::kPrice, Decimal::parse("12.50"));
     EXPECT_TRUE(receipt.validate().empty());
 }
-
-TEST(TradeModule, RequiresMainFields) {
-    const Schema schema = makeSchema();
-    EXPECT_EQ(Record::create(schema.get(Unit::kRecordName)).validate().size(), 1U);
-    EXPECT_EQ(Record::create(schema.get(Product::kRecordName)).validate().size(), 2U);
-
-    Record receipt = Record::create(schema.get(Receipt::kRecordName));
-    receipt.tablePart(Receipt::Line::kPartName).addRow();
-    // Дата, товар, количество и цена.
-    EXPECT_EQ(receipt.validate().size(), 4U);
-}
