@@ -14,10 +14,10 @@ target_link_libraries(platform_trade PUBLIC platform::kernel)
 platform_set_warnings(platform_trade)
 platform_enable_sanitizers(platform_trade)
 
-# Шаги миграций. Только для сервера.
+# Обновления модуля. Только для сервера.
 add_library(platform_trade_server STATIC
-    server/include/platform/trade/TradeMigrations.hpp
-    server/src/TradeMigrations.cpp
+    server/include/platform/trade/TradeUpdates.hpp
+    server/src/TradeUpdates.cpp
 )
 add_library(platform::trade_server ALIAS platform_trade_server)
 

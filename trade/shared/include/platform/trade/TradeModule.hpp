@@ -39,7 +39,8 @@ struct Receipt {
     };
 };
 
-// Вызывается после addPlatformModule. Изменили поля - добавьте шаг в tradeMigrations().
+// Вызывается после addPlatformModule. Таблицы сервер приводит к этим описаниям сам (D-049).
+// Переименовали Record, табличную часть или поле - укажите прежнее имя в previousNames.
 void addTradeModule(kernel::SchemaBuilder& builder);
 
 } // namespace platform::trade
