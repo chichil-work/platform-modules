@@ -5,6 +5,15 @@ add_library(platform_trade STATIC
     shared/include/platform/trade/TradeModule.hpp
     shared/src/TradeModule.cpp
 )
+# Record - каждый в своей паре файлов в records, их список собирается сам (D-056).
+platform_add_records(platform_trade
+    MODULE_CLASS TradeModule
+    MODULE_HEADER platform/trade/TradeModule.hpp
+    NAMESPACE platform::trade
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shared/src/records"
+    INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shared/include"
+    HEADER_DIR platform/trade/records
+)
 add_library(platform::trade ALIAS platform_trade)
 
 target_include_directories(platform_trade
@@ -16,9 +25,9 @@ platform_enable_sanitizers(platform_trade)
 
 # Обновления и демо-данные модуля. Только для сервера.
 add_library(platform_trade_server STATIC
-    server/include/platform/trade/TradeDemoData.hpp
-    server/include/platform/trade/TradeUpdates.hpp
+    server/include/platform/trade/TradeServerModule.hpp
     server/src/TradeDemoData.cpp
+    server/src/TradeServerModule.cpp
     server/src/TradeUpdates.cpp
 )
 add_library(platform::trade_server ALIAS platform_trade_server)

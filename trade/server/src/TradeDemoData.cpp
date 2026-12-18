@@ -3,8 +3,10 @@
 #include <platform/kernel/Decimal.hpp>
 #include <platform/kernel/PlatformModule.hpp>
 #include <platform/kernel/Record.hpp>
-#include <platform/trade/TradeDemoData.hpp>
-#include <platform/trade/TradeModule.hpp>
+#include <platform/trade/TradeServerModule.hpp>
+#include <platform/trade/records/Product.hpp>
+#include <platform/trade/records/Receipt.hpp>
+#include <platform/trade/records/Unit.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -98,7 +100,8 @@ kernel::Row& line(Record& receipt, const Uuid& id) {
 
 } // namespace
 
-std::vector<storage::AuthoredCommit> tradeDemoData(const kernel::Schema& schema) {
+std::vector<storage::AuthoredCommit>
+TradeServerModule::demoData(const kernel::Schema& schema) const {
     const Uuid& administrator = kernel::kAdministratorUserId;
     const Uuid& user = kernel::kRegularUserId;
     DemoCommits commits(schema);

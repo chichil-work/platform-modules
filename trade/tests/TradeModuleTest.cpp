@@ -1,10 +1,12 @@
+#include <platform/kernel/Module.hpp>
 #include <platform/kernel/PlatformModule.hpp>
 #include <platform/kernel/Record.hpp>
 #include <platform/trade/TradeModule.hpp>
+#include <platform/trade/records/Product.hpp>
+#include <platform/trade/records/Receipt.hpp>
+#include <platform/trade/records/Unit.hpp>
 
 #include <gtest/gtest.h>
-
-#include <utility>
 
 using namespace platform::kernel;
 using namespace platform::trade;
@@ -12,10 +14,9 @@ using namespace platform::trade;
 namespace {
 
 Schema makeSchema() {
-    SchemaBuilder builder;
-    addPlatformModule(builder);
-    addTradeModule(builder);
-    return std::move(builder).build();
+    const PlatformModule platformModule{};
+    const TradeModule tradeModule{};
+    return buildSchema({&platformModule, &tradeModule});
 }
 
 } // namespace
