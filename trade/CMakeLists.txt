@@ -38,6 +38,8 @@ target_include_directories(platform_trade_server
 target_link_libraries(platform_trade_server PUBLIC platform::storage platform::trade)
 platform_set_warnings(platform_trade_server)
 platform_enable_sanitizers(platform_trade_server)
+# Сервер найдёт модуль сам (D-058).
+platform_add_module(trade SERVER_TARGET platform_trade_server)
 
 if(PLATFORM_BUILD_TESTS)
     add_subdirectory(tests)

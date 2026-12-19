@@ -1,3 +1,4 @@
+#include <platform/storage/ModuleEntry.hpp>
 #include <platform/trade/TradeModule.hpp>
 #include <platform/trade/TradeServerModule.hpp>
 
@@ -9,3 +10,5 @@ const kernel::Module& TradeServerModule::shared() const {
 }
 
 } // namespace platform::trade
+
+PLATFORM_SERVER_MODULE(trade, platform::trade::TradeServerModule)
