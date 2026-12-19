@@ -5,6 +5,7 @@
 #include <platform/trade/records/Product.hpp>
 #include <platform/trade/records/Receipt.hpp>
 #include <platform/trade/records/Unit.hpp>
+#include <platform/trade/records/Warehouse.hpp>
 
 #include <gtest/gtest.h>
 
@@ -34,12 +35,17 @@ TEST(TradeModule, KeysMatchDescriptions) {
     product.set(Product::kUnit, unit.id());
     EXPECT_TRUE(product.validate().empty());
 
+    Record warehouse = Record::create(schema.get(Warehouse::kRecordName));
+    warehouse.set(Warehouse::kTitle, "Основной склад");
+    EXPECT_TRUE(warehouse.validate().empty());
+
     Record receipt = Record::create(schema.get(Receipt::kRecordName));
     receipt.set(Receipt::kDate, Date::parse("2026-12-17"));
     receipt.set(Receipt::kComment, "Первая поставка");
+    receipt.set(Receipt::kWarehouse, warehouse.id());
     auto& line = receipt.tablePart(Receipt::Line::kPartName).addRow();
     line.set(Receipt::Line::kProduct, product.id());
     line.set(Receipt::Line::kQuantity, Decimal(100));
-    line.set(Receipt::Line::kPrice, Decimal::parse("12.50"));
+    line.set(Receipt::Line::kPurchasePrice, Decimal::parse("12.50"));
     EXPECT_TRUE(receipt.validate().empty());
 }

@@ -6,7 +6,7 @@
 namespace platform::trade {
 
 storage::ModuleUpdates TradeServerModule::updates() const {
-    return {std::string(kTradeModuleName), 1, {}};
+    return {std::string(kTradeModuleName), 2, {}};
 }
 
 } // namespace platform::trade
