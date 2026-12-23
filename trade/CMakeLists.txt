@@ -39,7 +39,11 @@ target_link_libraries(platform_trade_server PUBLIC platform::storage platform::t
 platform_set_warnings(platform_trade_server)
 platform_enable_sanitizers(platform_trade_server)
 # Сервер найдёт модуль сам (D-058).
-platform_add_module(trade SERVER_TARGET platform_trade_server)
+platform_add_module(trade
+    SERVER_TARGET platform_trade_server
+    SHARED_TARGET platform_trade
+    SHARED_CLASS platform::trade::TradeModule
+    SHARED_HEADER platform/trade/TradeModule.hpp)
 
 if(PLATFORM_BUILD_TESTS)
     add_subdirectory(tests)
