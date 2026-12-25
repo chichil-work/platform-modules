@@ -4,9 +4,15 @@ namespace platform::trade {
 
 kernel::RecordDescriptor Unit::describe() {
     using kernel::FieldType;
-    return {std::string(kRecordName), kernel::FieldSet({
-                                          {std::string(kTitle.name), FieldType::string(50), true},
-                                      })};
+    const std::string title(kTitle.name);
+    return {
+        .name = std::string(kRecordName),
+        .fields = kernel::FieldSet({
+            {.name = title, .type = FieldType::string(50), .required = true, .sortable = true},
+        }),
+        .listFields = {title},
+        .presentation = title,
+    };
 }
 
 } // namespace platform::trade
