@@ -1,7 +1,7 @@
+#include <platform/kernel/DynamicLibrary.hpp>
 #include <platform/kernel/Module.hpp>
 #include <platform/kernel/PlatformModule.hpp>
 #include <platform/kernel/Record.hpp>
-#include <platform/trade/TradeModule.hpp>
 #include <platform/trade/records/Product.hpp>
 #include <platform/trade/records/Receipt.hpp>
 #include <platform/trade/records/Unit.hpp>
@@ -16,8 +16,9 @@ namespace {
 
 Schema makeSchema() {
     const PlatformModule platformModule{};
-    const TradeModule tradeModule{};
-    return buildSchema({&platformModule, &tradeModule});
+    const DynamicLibrary library(PLATFORM_TRADE_LIBRARY);
+    const Module* tradeModule = library.function<const Module*()>("platform_shared_module_trade")();
+    return buildSchema({&platformModule, tradeModule});
 }
 
 } // namespace

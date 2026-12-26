@@ -1,7 +1,7 @@
 # Демо-конфигурация "Торговля".
 
 # Описания Record. Нужны и серверу, и клиенту.
-add_library(platform_trade STATIC
+add_library(platform_trade SHARED
     shared/include/platform/trade/TradeModule.hpp
     shared/src/TradeModule.cpp
 )
@@ -23,14 +23,11 @@ target_link_libraries(platform_trade PUBLIC platform::kernel)
 platform_set_warnings(platform_trade)
 platform_enable_sanitizers(platform_trade)
 # Клиент и сервер найдут модуль сами (D-058).
-platform_add_module(trade
-    SHARED_TARGET platform_trade
-    SHARED_CLASS platform::trade::TradeModule
-    SHARED_HEADER platform/trade/TradeModule.hpp)
+platform_add_module(trade SHARED_TARGET platform_trade)
 
 # Обновления и демо-данные модуля. Только для сервера.
 if(PLATFORM_BUILD_SERVER)
-    add_library(platform_trade_server STATIC
+    add_library(platform_trade_server SHARED
         server/include/platform/trade/TradeServerModule.hpp
         server/src/TradeDemoData.cpp
         server/src/TradeServerModule.cpp
