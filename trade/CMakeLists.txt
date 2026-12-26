@@ -22,8 +22,12 @@ target_include_directories(platform_trade
 target_link_libraries(platform_trade PUBLIC platform::kernel)
 platform_set_warnings(platform_trade)
 platform_enable_sanitizers(platform_trade)
-# Клиент и сервер найдут модуль сами (D-058).
-platform_add_module(trade SHARED_TARGET platform_trade)
+# Клиент и сервер найдут модуль сами (D-058). Требования и версия попадают в его паспорт (D-088).
+platform_add_module(trade
+    VERSION 2.0.0
+    SHARED_TARGET platform_trade
+    REQUIRES "platform >=0.0.1 <1"
+)
 
 # Обновления и демо-данные модуля. Только для сервера.
 if(PLATFORM_BUILD_SERVER)

@@ -14,7 +14,7 @@ if(PLATFORM_BUILD_SERVER)
     target_link_libraries(platform_trade_tests PRIVATE platform::storage)
     platform_test_loads(platform_trade_tests platform_trade_server PLATFORM_TRADE_SERVER_LIBRARY)
 
-    # Обновление базы с прежней версии модуля: нужны сервер и PostgreSQL.
+    # Обновление базы с прежней версии модуля и демо-данные: нужны сервер и PostgreSQL.
     platform_add_test(
         NAME platform_trade_server_tests
         SOURCES
@@ -23,6 +23,7 @@ if(PLATFORM_BUILD_SERVER)
             platform::server_core
             platform::trade
     )
+    platform_test_modules(platform_trade_server_tests)
     # InfobaseTest.hpp и TestDatabase.hpp: временные базы для тестов.
     target_include_directories(platform_trade_server_tests PRIVATE
         "${PROJECT_SOURCE_DIR}/server/tests"
