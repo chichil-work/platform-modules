@@ -28,6 +28,7 @@ using kernel::FieldType;
 using kernel::Record;
 using kernel::Uuid;
 using server::Configuration;
+using server::configurationOf;
 using server::DataLossPolicy;
 using server::InfobaseState;
 using server::loadInstalledModules;
@@ -139,7 +140,7 @@ private:
 // снова версией 2. Данные и история на месте, цена видна под именем той версии, что открыла базу.
 TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
     const Configuration first = version1();
-    const Configuration second = loadInstalledModules(PLATFORM_MODULES).configuration;
+    const Configuration second = configurationOf(loadInstalledModules(PLATFORM_MODULES).modules);
     const auto open = [this](const Configuration& configuration) {
         EXPECT_EQ(manager(configuration).update(name_, DataLossPolicy::Ask).state,
                   InfobaseState::Ready);
@@ -222,7 +223,7 @@ TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
 
 // Демо-данные модуля сохраняются обычным сохранением: с версиями, журналом и историей.
 TEST_F(InfobaseTest, TradeDemoDataIsSaved) {
-    auto infobases = manager(loadInstalledModules(PLATFORM_MODULES).configuration);
+    auto infobases = manager(configurationOf(loadInstalledModules(PLATFORM_MODULES).modules));
     infobases.create(name_);
     EXPECT_EQ(infobases.addDemoData(name_).commits, 9U);
     EXPECT_EQ(query(name_, "SELECT count(*) FROM trade_product"), "5");
