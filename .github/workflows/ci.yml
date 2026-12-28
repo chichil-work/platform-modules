@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: ['**']
+    # Метка trade-v2.0.0 выпускает модуль trade.
+    tags: ['*-v*']
   # Раз в неделю: платформа меняется и без правок здесь.
   schedule:
     - cron: '0 3 * * 1'
@@ -20,6 +22,9 @@ env:
   # Открытый репозиторий, где лежат пакеты платформы.
   GH_REPO: ${{ vars.RELEASES_REPOSITORY || format('{0}/platform-releases', github.repository_owner) }}
   GH_TOKEN: ${{ github.token }}
+  # С какой платформой собраны архивы, которые публикуются: выпуск модуля - с выпущенной,
+  # предварительный из main - с предварительной. Пусто - архивы не нужны.
+  PACK: ${{ github.ref_type == 'tag' && 'release' || github.ref == 'refs/heads/main' && 'dev' || '' }}
 
 jobs:
   # С последней выпущенной платформой модули должны работать, с предварительной - скоро должны.
@@ -67,6 +72,21 @@ jobs:
           cmake --build --preset asan --parallel
           ctest --preset asan --no-tests=error
 
+      - name: Pack modules
+        if: steps.platform.outputs.found == 'true' && matrix.platform == env.PACK
+        run: |
+          bash .github/scripts/pack-modules.sh build/release build/platform/ubuntu-${{ matrix.ubuntu }}
+          bash .github/scripts/pack-modules.sh build/asan build/platform/ubuntu-${{ matrix.ubuntu }}-asan
+
+      - name: Save modules
+        if: steps.platform.outputs.found == 'true' && matrix.platform == env.PACK
+        uses: actions/upload-artifact@v6
+        with:
+          name: modules-ubuntu-${{ matrix.ubuntu }}
+          path: build/archives/*
+          if-no-files-found: error
+          retention-days: 1
+
   windows:
     name: Platform ${{ matrix.platform }}, Windows
     runs-on: windows-2025
@@ -102,12 +122,32 @@ jobs:
         if: ${{ !cancelled() && steps.platform.outputs.found == 'true' }}
         run: cmake --preset windows-debug "-DCMAKE_PREFIX_PATH=$PWD/build/platform/windows-debug" && cmake --build --preset windows-debug && ctest --preset windows-debug --no-tests=error
 
+      - name: Pack modules
+        if: steps.platform.outputs.found == 'true' && matrix.platform == env.PACK
+        shell: bash
+        run: |
+          bash .github/scripts/pack-modules.sh C:/platform-build/modules/windows-release build/platform/windows-release
+          bash .github/scripts/pack-modules.sh C:/platform-build/modules/windows-debug build/platform/windows-debug
+
+      - name: Save modules
+        if: steps.platform.outputs.found == 'true' && matrix.platform == env.PACK
+        uses: actions/upload-artifact@v6
+        with:
+          name: modules-windows
+          path: build/archives/*
+          if-no-files-found: error
+          retention-days: 1
+
   format:
     name: Check format
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+
+      - name: Check module tag
+        if: github.ref_type == 'tag'
+        run: bash .github/scripts/check-module-tag.sh "$GITHUB_REF_NAME"
 
       - name: Install clang-format
         run: |
@@ -118,3 +158,30 @@ jobs:
         run: |
           find . -path ./build -prune -o \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
             | xargs -0 clang-format-18 --dry-run --Werror
+
+  # Архивы модулей - в релизы этого же репозитория.
+  publish:
+    name: Publish modules
+    needs: [linux, windows, format]
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: archives
+          pattern: modules-*
+          merge-multiple: true
+
+      # Поставку собирает сценарий из пакета платформы.
+      - name: Get platform package
+        run: bash .github/scripts/get-platform.sh "$PACK" build/platform ubuntu-24.04
+
+      - name: Publish
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/publish-modules.sh archives build/platform/ubuntu-24.04
