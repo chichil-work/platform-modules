@@ -15,7 +15,7 @@ using namespace platform;
 
 // Серверная часть загружает свою общую часть сама: она рядом.
 TEST(TradeServerModule, WorksFromLoadedLibrary) {
-    const kernel::DynamicLibrary library(PLATFORM_TRADE_SERVER_LIBRARY);
+    const kernel::DynamicLibrary library(MODULES_DIR "/trade/libplatform_trade_server.so");
     const storage::ServerModule* module =
         library.function<const storage::ServerModule*()>("platform_server_module_trade")();
     ASSERT_NE(module, nullptr);

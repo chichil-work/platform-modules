@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  # Раз в неделю: платформа меняется и без правок здесь.
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Новый push в ту же ветку отменяет ещё не законченную проверку предыдущего.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Открытый репозиторий, где лежат пакеты платформы.
+  GH_REPO: ${{ vars.RELEASES_REPOSITORY || format('{0}/platform-releases', github.repository_owner) }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # С последней выпущенной платформой модули должны работать, с предварительной - скоро должны.
+  linux:
+    name: Platform ${{ matrix.platform }}, Ubuntu ${{ matrix.ubuntu }}
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [release, dev]
+        ubuntu: ['24.04', '26.04']
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get platform package
+        id: platform
+        run: bash .github/scripts/get-platform.sh ${{ matrix.platform }} build/platform ubuntu-${{ matrix.ubuntu }} ubuntu-${{ matrix.ubuntu }}-asan
+
+      - name: Install dependencies
+        if: steps.platform.outputs.found == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtest-dev libpqxx-dev libprotobuf-dev libssl-dev postgresql
+
+      - name: Start PostgreSQL
+        if: steps.platform.outputs.found == 'true'
+        run: |
+          sudo systemctl start postgresql
+          timeout 30 sh -c 'until pg_isready; do sleep 1; done'
+          sudo -u postgres createuser --createdb "$(whoami)"
+          echo "PLATFORM_TEST_POSTGRES=host=/var/run/postgresql" >> "$GITHUB_ENV"
+
+      - name: Build and test release
+        if: steps.platform.outputs.found == 'true'
+        run: |
+          cmake --preset release -DCMAKE_PREFIX_PATH="$PWD/build/platform/ubuntu-${{ matrix.ubuntu }}" -DPLATFORM_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset release --parallel
+          ctest --preset release --no-tests=error
+
+      - name: Build and test asan
+        if: ${{ !cancelled() && steps.platform.outputs.found == 'true' }}
+        run: |
+          cmake --preset asan -DCMAKE_PREFIX_PATH="$PWD/build/platform/ubuntu-${{ matrix.ubuntu }}-asan"
+          cmake --build --preset asan --parallel
+          ctest --preset asan --no-tests=error
+
+  windows:
+    name: Platform ${{ matrix.platform }}, Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [release, dev]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get platform package
+        id: platform
+        shell: bash
+        run: bash .github/scripts/get-platform.sh ${{ matrix.platform }} build/platform windows-release windows-debug
+
+      # Дальше все шаги работают как в окне x64 Native Tools.
+      - name: Set up Visual Studio environment
+        if: steps.platform.outputs.found == 'true'
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio not found' }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            $name, $value = $_ -split '=', 2
+            if ([Environment]::GetEnvironmentVariable($name) -cne $value) { "$name=$value" >> $env:GITHUB_ENV }
+          }
+
+      - name: Build and test windows-release
+        if: steps.platform.outputs.found == 'true'
+        run: cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$PWD/build/platform/windows-release" && cmake --build --preset windows-release && ctest --preset windows-release --no-tests=error
+
+      - name: Build and test windows-debug
+        if: ${{ !cancelled() && steps.platform.outputs.found == 'true' }}
+        run: cmake --preset windows-debug "-DCMAKE_PREFIX_PATH=$PWD/build/platform/windows-debug" && cmake --build --preset windows-debug && ctest --preset windows-debug --no-tests=error
+
+  format:
+    name: Check format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-18
+
+      - name: Check format
+        run: |
+          find . -path ./build -prune -o \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
+            | xargs -0 clang-format-18 --dry-run --Werror

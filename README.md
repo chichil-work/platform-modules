@@ -4,19 +4,64 @@
 
 - `trade` — демо-торговля: единицы, номенклатура, склады, поступления.
 
-## Сборка
+Исходники платформы не нужны: модули собираются с её пакетом. Что в пакете и что установить на компьютер — в `README.md` самого пакета. Для тестов на Ubuntu нужен ещё `libgtest-dev`.
 
-Отдельно модули не собираются: им нужны библиотеки и функции CMake платформы. Репозиторий подключён к ней сабмодулем `modules/`:
+## Пакет платформы
+
+Пакеты лежат в открытом репозитории `platform-releases`: выпущенные версии и предварительный `dev`, который меняется вместе с платформой. Файл — под свою систему:
+
+| Пресет | Файл пакета |
+|---|---|
+| `release`, `debug` | `platform-ВЕРСИЯ-ubuntu-24.04.tar.gz` или `…-26.04.tar.gz` |
+| `asan` | то же с `-asan` |
+| `windows-release` | `platform-ВЕРСИЯ-windows-release.zip` |
+| `windows-debug` | `platform-ВЕРСИЯ-windows-debug.zip` |
+
+Например, предварительный пакет для Ubuntu 24.04:
 
 ```bash
-git clone --recurse-submodules АДРЕС_РЕПОЗИТОРИЯ_ПЛАТФОРМЫ
+mkdir -p ~/platform-dev/platform
+curl -L https://github.com/ВЛАДЕЛЕЦ/platform-releases/releases/download/dev/platform-dev-ubuntu-24.04.tar.gz \
+  | tar xz --strip-components=1 -C ~/platform-dev/platform
 ```
 
-Дальше — как сказано в `README.md` платформы. CI здесь нет: модули проверяет CI платформы, когда в ней обновлён сабмодуль.
+## Сборка и тесты
+
+Путь к пакету нужен один раз, сборка его запомнит:
+
+```bash
+cmake --preset release -DCMAKE_PREFIX_PATH=$HOME/platform-dev/platform
+cmake --build --preset release
+ctest --preset release
+```
+
+Тестам, которые обновляют базу, нужен PostgreSQL. Они запускают сервер из пакета и создают базы с именами `test_…`, а потом удаляют их. Без этой переменной такие тесты пропускаются:
+
+```bash
+export PLATFORM_TEST_POSTGRES="host=/var/run/postgresql"
+```
+
+В Windows — то же с `windows-release`, в окне `x64 Native Tools Command Prompt for VS`. Сборка лежит в `C:\platform-build\modules`. Сервера там нет, собираются и проверяются только общие части модулей.
+
+## Попробовать
+
+Команда ставит модули в тот же пакет, после неё их видят его сервер и клиент:
+
+```bash
+cmake --install build/release
+~/platform-dev/platform/bin/platform_server check-modules
+```
+
+Ожидается `trade 2.0.0: годен`. Как создать базу с модулем — в `README.md` пакета. Работающий сервер перед установкой остановите.
 
 ## Правка
 
-- Стиль кода — как у платформы, `.clang-format` лежит в её корне.
-- Сначала push здесь, потом в платформе. Пошагово: `docs/guide.html` платформы, «Репозиторий модулей».
 - Версия модуля и требования к платформе — в его `CMakeLists.txt`, вызов `platform_add_module`. Версию меняют при каждом выпуске.
-- Новый модуль: там же, «Новый модуль».
+- Прежняя версия `trade` для теста обновления — в `trade/tests/version1`. Она заморожена, её не правят.
+- Формат проверяет `clang-format` 18:
+
+  ```bash
+  find . -path ./build -prune -o \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format -i
+  ```
+
+- CI собирает модули с последней выпущенной платформой и с предварительным пакетом: после каждого push и раз в неделю. Пока выпущенной версии нет, первая проверка пропускается.

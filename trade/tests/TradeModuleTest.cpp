@@ -14,9 +14,16 @@ using namespace platform::trade;
 
 namespace {
 
+// Файл библиотеки: Windows не ставит перед именем lib.
+#ifdef _WIN32
+constexpr const char* kLibrary = MODULES_DIR "/trade/platform_trade.dll";
+#else
+constexpr const char* kLibrary = MODULES_DIR "/trade/libplatform_trade.so";
+#endif
+
 Schema makeSchema() {
     const PlatformModule platformModule{};
-    const DynamicLibrary library(PLATFORM_TRADE_LIBRARY);
+    const DynamicLibrary library(kLibrary);
     const Module* tradeModule = library.function<const Module*()>("platform_shared_module_trade")();
     return buildSchema({&platformModule, tradeModule});
 }

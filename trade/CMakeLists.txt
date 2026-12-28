@@ -48,6 +48,6 @@ if(PLATFORM_BUILD_SERVER)
     platform_add_server_module(trade platform_trade_server)
 endif()
 
-if(PLATFORM_BUILD_TESTS)
+if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

@@ -1,12 +1,10 @@
-#include "InfobaseManager.hpp"
-#include "InfobaseTest.hpp"
-#include "InstalledModules.hpp"
-#include "PlatformUpdates.hpp"
+#include "version1/TradeVersion1.hpp"
+#include <platform/kernel/DynamicLibrary.hpp>
 #include <platform/kernel/Module.hpp>
 #include <platform/kernel/PlatformModule.hpp>
 #include <platform/kernel/Record.hpp>
+#include <platform/storage/DatabaseServer.hpp>
 #include <platform/storage/RecordStorage.hpp>
-#include <platform/trade/TradeModule.hpp>
 #include <platform/trade/records/Product.hpp>
 #include <platform/trade/records/Receipt.hpp>
 #include <platform/trade/records/Unit.hpp>
@@ -14,25 +12,26 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace platform;
 using kernel::Decimal;
 using kernel::FieldKey;
-using kernel::FieldType;
 using kernel::Record;
 using kernel::Uuid;
-using server::Configuration;
-using server::configurationOf;
-using server::DataLossPolicy;
-using server::InfobaseState;
-using server::loadInstalledModules;
-using server::test::InfobaseTest;
 using trade::Product;
 using trade::Receipt;
 using trade::Unit;
@@ -42,45 +41,9 @@ namespace {
 
 constexpr FieldKey<Decimal> kPrice{"price"};
 
-// Модуль trade версии 1, как он был выпущен: описание заморожено здесь, чтобы тест проверял
-// переход с настоящей прежней версии, а не с той, что получится из текущих файлов.
-class TradeVersion1 final : public kernel::Module {
-public:
-    kernel::ModuleDescriptor descriptor() const override {
-        return {std::string(trade::kTradeModuleName), {std::string(kernel::kPlatformModuleName)}};
-    }
-
-    std::vector<kernel::RecordDescriptor> records() const override {
-        const auto name = [](std::string_view text) { return std::string(text); };
-        return {
-            {name(Unit::kRecordName),
-             kernel::FieldSet({{name(Unit::kTitle.name), FieldType::string(50), true}})},
-            {name(Product::kRecordName),
-             kernel::FieldSet({
-                 {name(Product::kTitle.name), FieldType::string(200), true},
-                 {name(Product::kUnit.name), FieldType::reference(name(Unit::kRecordName)), true},
-             })},
-            {name(Receipt::kRecordName),
-             kernel::FieldSet({
-                 {name(Receipt::kDate.name), FieldType::date(), true},
-                 {name(Receipt::kComment.name), FieldType::text()},
-             }),
-             {{name(Receipt::Line::kPartName),
-               kernel::FieldSet({
-                   {name(Receipt::Line::kProduct.name),
-                    FieldType::reference(name(Product::kRecordName)), true},
-                   {name(Receipt::Line::kQuantity.name), FieldType::decimal(15, 3), true},
-                   {name(kPrice.name), FieldType::decimal(15, 2), true},
-               })}}},
-        };
-    }
-};
-
-Configuration version1() {
+kernel::Schema schemaOf(const kernel::Module& tradeModule) {
     const kernel::PlatformModule platformModule{};
-    const TradeVersion1 tradeModule{};
-    return {kernel::buildSchema({&platformModule, &tradeModule}),
-            {server::platformUpdates(), {std::string(trade::kTradeModuleName), 1, {}}}};
+    return kernel::buildSchema({&platformModule, &tradeModule});
 }
 
 void setFirstPrice(Record& receipt, FieldKey<Decimal> price, Decimal value) {
@@ -90,13 +53,85 @@ void setFirstPrice(Record& receipt, FieldKey<Decimal> price, Decimal value) {
     line->set(price, value);
 }
 
+// Работает с базой, как администратор: командами platform_server из пакета платформы. У каждого
+// теста своя база и свои настройки сервера.
+class TradeServerTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        const char* address = std::getenv("PLATFORM_TEST_POSTGRES");
+        if (address == nullptr) {
+            GTEST_SKIP() << "не задана переменная PLATFORM_TEST_POSTGRES";
+        }
+        address_ = address;
+        std::filesystem::create_directories(folder_ / "infobases");
+        std::ofstream(folder_ / "infobases" / (name_ + ".conf")) << "modules = trade\n";
+    }
+
+    void TearDown() override {
+        if (created_) {
+            server("drop-infobase " + name_ + " --allow-data-loss");
+        }
+        std::filesystem::remove_all(folder_);
+    }
+
+    void useModules(const std::string& folder) {
+        std::ofstream(folder_ / "server.conf")
+            << "postgres = " << address_ << "\nmodules_dir = " << folder << '\n';
+    }
+
+    void createInfobase() {
+        server("create-infobase " + name_);
+        created_ = true;
+    }
+
+    // Возвращает вывод команды. Неудача - исключение: дальше проверять нечего.
+    std::string server(const std::string& command) {
+        const std::string line = std::string("'") + PLATFORM_SERVER + "' --config '" +
+                                 (folder_ / "server.conf").string() + "' " + command + " 2>&1";
+        std::string output;
+        FILE* pipe = popen(line.c_str(), "r");
+        if (pipe == nullptr) {
+            throw std::runtime_error("не запустить " + line);
+        }
+        std::array<char, 4096> buffer{};
+        while (std::fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr) {
+            output += buffer.data();
+        }
+        if (pclose(pipe) != 0) {
+            throw std::runtime_error(line + '\n' + output);
+        }
+        return output;
+    }
+
+    std::unique_ptr<storage::Connection> connect() const {
+        return storage::DatabaseServer::create(storage::DatabaseEngine::PostgreSql, address_)
+            ->connect("infobase_" + name_);
+    }
+
+    std::string query(const std::string& sql) const {
+        return connect()->begin()->query(sql).at(0).at(0).value_or("NULL");
+    }
+
+    // Имя, которого точно нет у других тестов и запусков.
+    const std::string name_ = uniqueName();
+
+private:
+    static std::string uniqueName() {
+        std::string id = Uuid::generateV7().toString();
+        id.erase(std::remove(id.begin(), id.end(), '-'), id.end());
+        return "test_" + id;
+    }
+
+    const std::filesystem::path folder_ = std::filesystem::temp_directory_path() / name_;
+    std::string address_;
+    bool created_ = false;
+};
+
 // Записи базы в одной транзакции. Без commit() изменения откатываются.
 class Records {
 public:
-    Records(const storage::DatabaseServer& databases, const std::string& infobase,
-            const kernel::Schema& schema)
-        : connection_(databases.connect("infobase_" + infobase)),
-          transaction_(connection_->begin()),
+    Records(std::unique_ptr<storage::Connection> connection, const kernel::Schema& schema)
+        : connection_(std::move(connection)), transaction_(connection_->begin()),
           storage_(*transaction_, connection_->dialect(), schema) {}
 
     Record load(std::string_view record, const Uuid& id) {
@@ -138,25 +173,29 @@ private:
 
 // Сквозной сценарий этапа 2: база версии 1 с историей открывается версией 2, снова версией 1 и
 // снова версией 2. Данные и история на месте, цена видна под именем той версии, что открыла базу.
-TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
-    const Configuration first = version1();
-    const Configuration second = configurationOf(loadInstalledModules(PLATFORM_MODULES).modules);
-    const auto open = [this](const Configuration& configuration) {
-        EXPECT_EQ(manager(configuration).update(name_, DataLossPolicy::Ask).state,
-                  InfobaseState::Ready);
+TEST_F(TradeServerTest, UpgradeAndRollbackKeepDataAndHistory) {
+    const kernel::Schema first = schemaOf(trade::TradeVersion1());
+    const kernel::DynamicLibrary library(MODULES_DIR "/trade/libplatform_trade.so");
+    const kernel::Schema second =
+        schemaOf(*library.function<const kernel::Module*()>("platform_shared_module_trade")());
+    const auto open = [this](const std::string& modules) {
+        useModules(modules);
+        const std::string output = server("update-infobase " + name_);
+        EXPECT_NE(output.find(name_ + ": готова"), std::string::npos) << output;
     };
-    manager(first).create(name_);
+    useModules(VERSION1_MODULES_DIR);
+    createInfobase();
 
     // Версия 1: поступление и исправление цены.
     Uuid receiptId;
     {
-        Records records(*server(), name_, first.schema);
-        Record unit = Record::create(first.schema.get(Unit::kRecordName));
+        Records records(connect(), first);
+        Record unit = Record::create(first.get(Unit::kRecordName));
         unit.set(Unit::kTitle, "шт");
-        Record product = Record::create(first.schema.get(Product::kRecordName));
+        Record product = Record::create(first.get(Product::kRecordName));
         product.set(Product::kTitle, "Болт М8х40");
         product.set(Product::kUnit, unit.id());
-        Record receipt = Record::create(first.schema.get(Receipt::kRecordName));
+        Record receipt = Record::create(first.get(Receipt::kRecordName));
         receipt.set(Receipt::kDate, kernel::Date::parse("2026-12-01"));
         kernel::Row& line = receipt.tablePart(Receipt::Line::kPartName).addRow();
         line.set(Receipt::Line::kProduct, product.id());
@@ -172,9 +211,9 @@ TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
     }
 
     // Версия 2: цена под новым именем с историей, склад в старом поступлении пуст.
-    open(second);
+    open(MODULES_DIR);
     {
-        Records records(*server(), name_, second.schema);
+        Records records(connect(), second);
         EXPECT_EQ(records.pricesByVersion(receiptId, Receipt::Line::kPurchasePrice),
                   "12.50, 11.90");
         Record receipt = records.load(Receipt::kRecordName, receiptId);
@@ -182,8 +221,8 @@ TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
         EXPECT_THROW(records.save({&receipt}), storage::ValidationFailed);
     }
     {
-        Records records(*server(), name_, second.schema);
-        Record warehouse = Record::create(second.schema.get(Warehouse::kRecordName));
+        Records records(connect(), second);
+        Record warehouse = Record::create(second.get(Warehouse::kRecordName));
         warehouse.set(Warehouse::kTitle, "Основной склад");
         Record receipt = records.load(Receipt::kRecordName, receiptId);
         receipt.set(Receipt::kWarehouse, warehouse.id());
@@ -192,48 +231,49 @@ TEST_F(InfobaseTest, TradeUpgradeAndRollbackKeepDataAndHistory) {
     }
 
     // Снова версия 1: цена под прежним именем, склад в удалённом. Версия 1 тоже меняет цену.
-    open(first);
+    open(VERSION1_MODULES_DIR);
     {
-        Records records(*server(), name_, first.schema);
+        Records records(connect(), first);
         EXPECT_EQ(records.pricesByVersion(receiptId, kPrice), "12.50, 11.90, 11.90");
         Record receipt = records.load(Receipt::kRecordName, receiptId);
         setFirstPrice(receipt, kPrice, Decimal(1150, 2));
         records.save({&receipt});
         records.commit();
     }
-    EXPECT_EQ(query(name_, "SELECT count(*) FROM trade_receipt WHERE warehouse__deleted IS NOT "
-                           "NULL"),
+    EXPECT_EQ(query("SELECT count(*) FROM trade_receipt WHERE warehouse__deleted IS NOT "
+                    "NULL"),
               "1");
 
     // И снова версия 2: склад вернулся, вся история цены под новым именем.
-    open(second);
+    open(MODULES_DIR);
     {
-        Records records(*server(), name_, second.schema);
+        Records records(connect(), second);
         EXPECT_EQ(records.pricesByVersion(receiptId, Receipt::Line::kPurchasePrice),
                   "12.50, 11.90, 11.90, 11.50");
     }
-    EXPECT_EQ(query(name_, "SELECT w.title FROM trade_receipt r "
-                           "JOIN trade_warehouse w ON w.id = r.warehouse"),
+    EXPECT_EQ(query("SELECT w.title FROM trade_receipt r "
+                    "JOIN trade_warehouse w ON w.id = r.warehouse"),
               "Основной склад");
-    EXPECT_EQ(query(name_, "SELECT string_agg(DISTINCT column_name, ', ') "
-                           "FROM platform_change_value WHERE table_name = 'trade_receipt__lines'"),
+    EXPECT_EQ(query("SELECT string_agg(DISTINCT column_name, ', ') "
+                    "FROM platform_change_value WHERE table_name = 'trade_receipt__lines'"),
               "purchase_price");
-    EXPECT_EQ(query(name_, "SELECT count(*) FROM platform__deleted"), "0");
+    EXPECT_EQ(query("SELECT count(*) FROM platform__deleted"), "0");
 }
 
 // Демо-данные модуля сохраняются обычным сохранением: с версиями, журналом и историей.
-TEST_F(InfobaseTest, TradeDemoDataIsSaved) {
-    auto infobases = manager(configurationOf(loadInstalledModules(PLATFORM_MODULES).modules));
-    infobases.create(name_);
-    EXPECT_EQ(infobases.addDemoData(name_).commits, 9U);
-    EXPECT_EQ(query(name_, "SELECT count(*) FROM trade_product"), "5");
-    EXPECT_EQ(query(name_, "SELECT count(*) FROM trade_receipt__lines"), "6");
-    EXPECT_EQ(query(name_, "SELECT string_agg(version || ' ' || deleted, ', ' ORDER BY id) "
-                           "FROM trade_receipt"),
+TEST_F(TradeServerTest, DemoDataIsSaved) {
+    useModules(MODULES_DIR);
+    createInfobase();
+    const std::string output = server("add-demo-data " + name_);
+    EXPECT_NE(output.find("сохранений: 9\n"), std::string::npos) << output;
+    EXPECT_EQ(query("SELECT count(*) FROM trade_product"), "5");
+    EXPECT_EQ(query("SELECT count(*) FROM trade_receipt__lines"), "6");
+    EXPECT_EQ(query("SELECT string_agg(version || ' ' || deleted, ', ' ORDER BY id) "
+                    "FROM trade_receipt"),
               "3 false, 1 false, 2 true");
     // Цена удалённой строки и новая цена болта.
-    EXPECT_EQ(query(name_, "SELECT count(*) FROM platform_change_value "
-                           "WHERE table_name = 'trade_receipt__lines' "
-                           "AND column_name = 'purchase_price'"),
+    EXPECT_EQ(query("SELECT count(*) FROM platform_change_value "
+                    "WHERE table_name = 'trade_receipt__lines' "
+                    "AND column_name = 'purchase_price'"),
               "2");
 }

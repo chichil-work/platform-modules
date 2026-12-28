@@ -1,32 +1,38 @@
-# Библиотеки модуля тест загружает по файлу, а не компонуется с ними: так их видят клиент и сервер.
-platform_add_test(
-    NAME platform_trade_tests
-    SOURCES
-        TradeModuleTest.cpp
-    LIBS
-        platform::kernel
+add_module_test(platform_trade_tests
+    SOURCES TradeModuleTest.cpp
+    LIBS platform::kernel
 )
 target_include_directories(platform_trade_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../shared/include")
-platform_test_loads(platform_trade_tests platform_trade PLATFORM_TRADE_LIBRARY)
 
 if(PLATFORM_BUILD_SERVER)
     target_sources(platform_trade_tests PRIVATE TradeServerModuleTest.cpp)
     target_link_libraries(platform_trade_tests PRIVATE platform::storage)
-    platform_test_loads(platform_trade_tests platform_trade_server PLATFORM_TRADE_SERVER_LIBRARY)
 
-    # Обновление базы с прежней версии модуля и демо-данные: нужны сервер и PostgreSQL.
-    platform_add_test(
-        NAME platform_trade_server_tests
-        SOURCES
-            TradeUpgradeTest.cpp
-        LIBS
-            platform::server_core
-            platform::trade
+    # Прежняя версия модуля для теста обновления. Отдельный проект: два модуля с одним именем в
+    # одном не собрать.
+    include(ExternalProject)
+    set(version1 "${CMAKE_BINARY_DIR}/version1")
+    ExternalProject_Add(platform_trade_version1
+        SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/version1"
+        BINARY_DIR "${version1}/build"
+        PREFIX "${version1}/external"
+        CMAKE_ARGS
+            "-DPlatform_DIR=${Platform_DIR}"
+            "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
+            "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DCMAKE_INSTALL_PREFIX=${version1}"
+            "-DPLATFORM_WARNINGS_AS_ERRORS=${PLATFORM_WARNINGS_AS_ERRORS}"
+        BUILD_ALWAYS ON
     )
-    platform_test_modules(platform_trade_server_tests)
-    # InfobaseTest.hpp и TestDatabase.hpp: временные базы для тестов.
+
+    # Обновление базы с прежней версии модуля и демо-данные: нужен PostgreSQL.
+    add_module_test(platform_trade_server_tests RUNS_SERVER
+        SOURCES TradeUpgradeTest.cpp
+        LIBS platform::storage
+    )
+    add_dependencies(platform_trade_server_tests platform_trade_version1)
     target_include_directories(platform_trade_server_tests PRIVATE
-        "${PROJECT_SOURCE_DIR}/server/tests"
-        "${PROJECT_SOURCE_DIR}/storage/tests"
-    )
+        "${CMAKE_CURRENT_SOURCE_DIR}/../shared/include")
+    target_compile_definitions(platform_trade_server_tests PRIVATE
+        "VERSION1_MODULES_DIR=\"${version1}/lib/modules\"")
 endif()
