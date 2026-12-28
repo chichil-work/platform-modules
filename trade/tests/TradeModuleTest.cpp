@@ -22,7 +22,8 @@ constexpr const char* kLibrary = MODULES_DIR "/trade/libplatform_trade.so";
 #endif
 
 Schema makeSchema() {
-    const PlatformModule platformModule{};
+    // Схема хранит ссылки на модули.
+    static const PlatformModule platformModule{};
     const DynamicLibrary library(kLibrary);
     const Module* tradeModule = library.function<const Module*()>("platform_shared_module_trade")();
     return buildSchema({&platformModule, tradeModule});

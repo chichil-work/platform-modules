@@ -42,7 +42,8 @@ namespace {
 constexpr FieldKey<Decimal> kPrice{"price"};
 
 kernel::Schema schemaOf(const kernel::Module& tradeModule) {
-    const kernel::PlatformModule platformModule{};
+    // Схема хранит ссылки на модули, tradeModule тоже должен жить дольше неё.
+    static const kernel::PlatformModule platformModule{};
     return kernel::buildSchema({&platformModule, &tradeModule});
 }
 
@@ -143,7 +144,7 @@ public:
         for (const Record* record : records) {
             commit.changes.push_back(record->collectChanges());
         }
-        storage_.save(commit, kernel::kAdministratorUserId);
+        storage_.save(commit, kernel::kAdministratorUserId, {});
     }
 
     // Цена первой строки поступления в каждой версии записи, через запятую.
@@ -174,7 +175,8 @@ private:
 // Сквозной сценарий этапа 2: база версии 1 с историей открывается версией 2, снова версией 1 и
 // снова версией 2. Данные и история на месте, цена видна под именем той версии, что открыла базу.
 TEST_F(TradeServerTest, UpgradeAndRollbackKeepDataAndHistory) {
-    const kernel::Schema first = schemaOf(trade::TradeVersion1());
+    const trade::TradeVersion1 version1;
+    const kernel::Schema first = schemaOf(version1);
     const kernel::DynamicLibrary library(MODULES_DIR "/trade/libplatform_trade.so");
     const kernel::Schema second =
         schemaOf(*library.function<const kernel::Module*()>("platform_shared_module_trade")());
