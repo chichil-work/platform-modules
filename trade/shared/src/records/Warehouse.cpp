@@ -12,6 +12,7 @@ kernel::RecordDescriptor Warehouse::describe() {
         }),
         .listFields = {title},
         .presentation = title,
+        .title = "Склады",
     };
 }
 

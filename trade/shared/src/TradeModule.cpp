@@ -7,7 +7,7 @@
 namespace platform::trade {
 
 kernel::ModuleDescriptor TradeModule::descriptor() const {
-    return {std::string(kTradeModuleName), {std::string(kernel::kPlatformModuleName)}};
+    return {std::string(kTradeModuleName), {std::string(kernel::kPlatformModuleName)}, "Торговля"};
 }
 
 // records() создаёт CMake по файлам shared/src/records (D-056).

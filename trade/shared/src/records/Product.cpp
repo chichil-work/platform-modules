@@ -15,6 +15,7 @@ kernel::RecordDescriptor Product::describe() {
         }),
         .listFields = {title, unit},
         .presentation = title,
+        .title = "Товары",
     };
 }
 

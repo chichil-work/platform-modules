@@ -12,6 +12,7 @@ kernel::RecordDescriptor Unit::describe() {
         }),
         .listFields = {title},
         .presentation = title,
+        .title = "Единицы измерения",
     };
 }
 

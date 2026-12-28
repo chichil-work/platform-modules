@@ -29,6 +29,7 @@ kernel::RecordDescriptor Receipt::describe() {
                              .previousNames = {"price"}},
                         })}},
         .listFields = {date, warehouse, comment},
+        .title = "Поступления",
     };
 }
 
