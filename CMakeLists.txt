@@ -11,7 +11,8 @@ if(BUILD_TESTING)
     include(cmake/ModuleTesting.cmake)
 endif()
 
-# Каждый подкаталог со своим CMakeLists.txt - модуль: новый модуль этот файл не правит.
+# Каждый подкаталог со своим CMakeLists.txt - модуль: новый модуль этот файл не правит. В examples -
+# примеры модулей заказчика, они проверяются отдельно.
 file(GLOB children LIST_DIRECTORIES true CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*")
 list(SORT children)
 foreach(child IN LISTS children)
