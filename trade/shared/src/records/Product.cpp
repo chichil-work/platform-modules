@@ -10,8 +10,15 @@ kernel::RecordDescriptor Product::describe() {
     return {
         .name = std::string(kRecordName),
         .fields = kernel::FieldSet({
-            {.name = title, .type = FieldType::string(200), .required = true, .sortable = true},
-            {unit, FieldType::reference(std::string(Unit::kRecordName)), true},
+            {.name = title,
+             .type = FieldType::string(200),
+             .required = true,
+             .sortable = true,
+             .title = "Наименование"},
+            {.name = unit,
+             .type = FieldType::reference(std::string(Unit::kRecordName)),
+             .required = true,
+             .title = "Единица измерения"},
         }),
         .listFields = {title, unit},
         .presentation = title,

@@ -62,7 +62,7 @@ echo 'modules = trade, acme' > ~/platform-dev/infobases/shop.conf
 ~/platform-dev/platform/bin/platform_server --config ~/platform-dev/server.conf create-infobase shop
 ```
 
-В уже готовую базу модуль добавляют так же, только последняя команда — `update-infobase shop`. Дальше запустите сервер и подключитесь клиентом: в товаре есть поле `acme_discount`, а со скидкой 25 он не сохранится.
+В уже готовую базу модуль добавляют так же, только последняя команда — `update-infobase shop`. Дальше запустите сервер и подключитесь клиентом: в карточке товара есть поле «Скидка, % (acme_discount)», а со скидкой 25 он не сохранится.
 
 ## Когда пересобирать
 

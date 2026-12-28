@@ -18,8 +18,9 @@ kernel::ModuleDescriptor AcmeModule::descriptor() const {
 
 void AcmeModule::extend(kernel::SchemaBuilder& builder) const {
     const std::string discount(kDiscount.name);
-    builder.extendRecord("acme", Product::kRecordName,
-                         {{discount, kernel::FieldType::decimal(5, 2)}});
+    builder.extendRecord(
+        "acme", Product::kRecordName,
+        {{.name = discount, .type = kernel::FieldType::decimal(5, 2), .title = "Скидка, %"}});
     builder.extendList("acme", Product::kRecordName, {discount});
 }
 

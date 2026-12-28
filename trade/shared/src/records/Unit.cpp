@@ -8,7 +8,11 @@ kernel::RecordDescriptor Unit::describe() {
     return {
         .name = std::string(kRecordName),
         .fields = kernel::FieldSet({
-            {.name = title, .type = FieldType::string(50), .required = true, .sortable = true},
+            {.name = title,
+             .type = FieldType::string(50),
+             .required = true,
+             .sortable = true,
+             .title = "Наименование"},
         }),
         .listFields = {title},
         .presentation = title,
