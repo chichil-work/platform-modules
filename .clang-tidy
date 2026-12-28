@@ -5,7 +5,7 @@ Checks: >
   modernize-*,
   -modernize-use-trailing-return-type,
   readability-identifier-naming
-HeaderFilterRegex: 'trade/'
+HeaderFilterRegex: '(trade|examples)/'
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
