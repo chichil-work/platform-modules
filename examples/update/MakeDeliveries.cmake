@@ -3,7 +3,8 @@
 #         -DOUTPUT=КУДА -P MakeDeliveries.cmake
 # ПАКЕТ - распакованный пакет платформы, ПОСТАВКА - архив platform-...-delivery.tar.gz той же сборки,
 # LINUX_MODULES и WINDOWS_MODULES - каталоги с архивами модулей. Без WINDOWS_MODULES модулей не будет у
-# клиентов под Windows.
+# клиентов под Windows. Всё для Linux - с Ubuntu 24.04: клиент в поставке собран на ней, модули другой
+# сборки он не загрузит.
 # Получатся каталоги КУДА/1, КУДА/2 и КУДА/3.
 cmake_minimum_required(VERSION 3.22)
 
